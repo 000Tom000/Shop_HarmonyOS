@@ -2,16 +2,22 @@ import { chat } from "../api/Chat"
 import { Header } from "./Header"
 import { PromptAction } from "@ohos.arkui.UIContext"
 
-interface Message {
-  role: number,
-  content: string
+@Observed
+class Message {
+  role: number;
+  content: string;
+
+  constructor(role: number, content: string) {
+    this.role = role;
+    this.content = content;
+  }
 }
 
 @Component
 export struct AI {
   private promptAction: PromptAction = this.getUIContext().getPromptAction();
   private scroller: Scroller = new Scroller();
-  @State messages: Message[] = [{ role: 0, content: "..." }]
+  @State messages: Message[] = [new Message(0, "...")]
   @State inputText: string = ""
   @State canAsk: boolean = false;
 
@@ -20,12 +26,12 @@ export struct AI {
   }
 
   showAnswer(answer: string) {
-    const lastIndex = this.messages.length - 1;
+    const message: Message = this.messages[this.messages.length - 1];
     const ans: string[] = answer.split("");
-    this.messages[lastIndex].content = "";
+    let content: string = "";
     const timer = setInterval(() => {
-      this.messages[lastIndex].content += ans.shift();
-      this.messages = [...this.messages];
+      content += ans.shift();
+      message.content = content;
       setTimeout(() => {
         this.scroller.scrollTo({
           xOffset: 0,
@@ -46,9 +52,10 @@ export struct AI {
       // 聊天区域
       Scroll(this.scroller) {
         Column() {
+          // 消息只在末尾追加，用下标作为键，逐字更新时保持气泡不变。
           ForEach(this.messages, (msg: Message) => {
-            this.MessageBubble(msg)
-          })
+            MessageBubble({ msg: msg })
+          }, (msg: Message, index: number) => index.toString())
         }
         .width("100%")
         .padding({ top: 12, bottom: 12, left: 10, right: 10 })
@@ -86,10 +93,27 @@ export struct AI {
     .height("100%")
   }
 
-  @Builder
-  MessageBubble(msg: Message) {
+  async sendMessage() {
+    if (!this.inputText.trim()) return
+    this.canAsk = false;
+    this.messages.push(new Message(1, this.inputText))
+    const question = this.inputText;
+    this.inputText = "";
+    setTimeout(() => {
+      this.messages.push(new Message(0, "..."))
+    }, 333);
+    const res = await chat(question);
+    this.showAnswer(res);
+  }
+}
+
+@Component
+struct MessageBubble {
+  @ObjectLink msg: Message;
+
+  build() {
     Row() {
-      if (msg.role == 0) {
+      if (this.msg.role == 0) {
         // AI 消息
         Image($r("app.media.AI_avator"))
           .width(36)
@@ -97,7 +121,7 @@ export struct AI {
           .borderRadius(18)
           .margin({ right: 8 })
         Column() {
-          Text(msg.content)
+          Text(this.msg.content)
             .padding(12)
             .backgroundColor("#FFFFFF")
             .borderRadius({ topLeft: 4, topRight: 12, bottomLeft: 12, bottomRight: 12 })
@@ -110,7 +134,7 @@ export struct AI {
         // 用户消息
         Blank().layoutWeight(1)
         Column() {
-          Text(msg.content)
+          Text(this.msg.content)
             .padding(12)
             .backgroundColor("#4A90E2")
             .fontColor(Color.White)
@@ -128,19 +152,6 @@ export struct AI {
     .width("100%")
     .margin({ top: 6, bottom: 6 })
     .alignItems(VerticalAlign.Top)
-  }
-
-  async sendMessage() {
-    if (!this.inputText.trim()) return
-    this.canAsk = false;
-    this.messages.push({ role: 1, content: this.inputText })
-    const question = this.inputText;
-    this.inputText = "";
-    setTimeout(() => {
-      this.messages.push({ role: 0, content: "..." })
-    }, 333);
-    const res = await chat(question);
-    this.showAnswer(res);
   }
 }
 // 你好，你是谁？
